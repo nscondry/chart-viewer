@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Private chart</title>
+<style>
+body{margin:0;background:#f3f1e9;color:#27352b;font:17px/1.55 system-ui}
+main{margin:20vh auto;padding:24px;max-width:26rem}
+h1{font:italic 38px Georgia;margin:0}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+</style>
+<main><h1>Private chart</h1><p role="status">Open the complete link, including the key after the # sign.</p></main>
+<script type="module">
+const token = location.hash.slice(1)
+const status = document.querySelector('p')
+window.onhashchange = () => location.reload()
+async function openChart() {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return
+  status.textContent = 'Opening your chart…'
+  const raw = atob(token.replaceAll('-', '+').replaceAll('_', '/') + '=')
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from(raw, c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt'])
+  const file = location.search === '?register' ? '2.bin' : '1.bin'
+  const response = await fetch(file)
+  if (!response.ok) throw Error()
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  const clear = await crypto.subtle.decrypt({
+    name:'AES-GCM', iv:bytes.subarray(0,12), additionalData:new TextEncoder().encode(file)
+  }, key, bytes.subarray(12))
+  const root = location.origin + location.pathname
+  const frame = document.createElement('iframe')
+  frame.title = 'Private chart'
+  frame.srcdoc = new TextDecoder().decode(clear)
+    .replaceAll('Slutsk-register.html', root + '?register#' + token)
+    .replaceAll('href="Family-tree.html#mom"', 'target="_top" href="' + root + '?mom#' + token + '"')
+    .replace('<head>', '<head><meta name="referrer" content="no-referrer">')
+  frame.onload = () => {
+    document.title = frame.contentDocument.title
+    if (location.search === '?mom') frame.contentWindow.view('mom')
+  }
+  document.body.replaceChildren(frame)
+}
+openChart().catch(() => { status.textContent = 'Could not open the chart. Check the full link and your connection, then reload.' })
+</script>
+</html>
